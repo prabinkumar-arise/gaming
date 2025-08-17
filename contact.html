@@ -1,0 +1,77 @@
+<!-- ✅ Navigation Bar -->
+<nav class="navbar">
+  <div class="logo">CYBER X⚡</div>
+  <ul class="nav-links">
+    <li><a href="index.html">Home</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="games.html">Games</a></li>
+    <li><a href="contact.html">Contact</a></li>
+    <li><a href="owner.html">owner</a></li>
+
+  </ul>
+</nav>
+
+<style>
+/* Navbar styling */
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: black;
+  padding: 15px 40px;
+  position: sticky;  /
+  top: 0;
+  z-index: 1000;
+}
+
+/* Logo */
+.navbar .logo {
+  font-size: 28px;
+  font-weight: bold;
+  color: red;
+}
+
+/* Links */
+.nav-links {
+  list-style: none;
+  display: flex;
+  gap: 30px;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-links li a {
+  text-decoration: none;
+  color: white;
+  font-size: 18px;
+  transition: 0.3s;
+}
+
+.nav-links li a:hover {
+  color: red;
+}
+</style>
+<div style="text-align:center;"><img style= "width: 40%;" src="logo03.jpg">
+<h3> Email:-prabinkumar098@gmail.com</h3>
+<h3> Adress:-ABIT,CUTTACK,CDA SEC-1.. </h3>
+<h3> MOb/Whatsapp:-9437536489 </h3>
+<div class="dots"></div>
+
+<style>
+.dots {
+  text-align: center;
+  margin-top: 20px;
+}
+.dots::after {
+  content: " . . .";   
+
+  font-size: 40px;
+}
+@keyframes dots {
+  0%, 20% { content: " "; }
+  40% { content: " ."; }
+  60% { content: " .."; }
+  80%, 100% { content: " ..."; }
+}
+
+

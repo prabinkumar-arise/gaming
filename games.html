@@ -1,0 +1,432 @@
+<!-- ✅ Navigation Bar -->
+<nav class="navbar">
+  <div class="logo">CYBER X⚡</div>
+  <ul class="nav-links">
+    <li><a href="index.html">Home</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="games.html">Games</a></li>
+    <li><a href="contact.html">Contact</a></li>
+    <li><a href="owner.html">owner</a></li>
+
+  </ul>
+</nav>
+
+<style>
+/* Navbar styling */
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: black;
+  padding: 15px 40px;
+  position: sticky;  /
+  top: 0;
+  z-index: 1000;
+}
+
+/* Logo */
+.navbar .logo {
+  font-size: 28px;
+  font-weight: bold;
+  color: red;
+}
+
+/* Links */
+.nav-links {
+  list-style: none;
+  display: flex;
+  gap: 30px;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-links li a {
+  text-decoration: none;
+  color: white;
+  font-size: 18px;
+  transition: 0.3s;
+}
+
+.nav-links li a:hover {
+  color: red;
+}
+</style>
+
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Hunter Assassin — Boss Levels</title>
+<script src="https://cdn.jsdelivr.net/npm/p5@1.6.0/lib/p5.min.js"></script>
+<style>
+  body { margin: 0; background: #111; color: #fff; font-family: sans-serif; overflow:hidden; }
+  #hint { text-align:center; padding:8px 0; font-size:14px; color:#ddd; }
+</style>
+</head>
+<body>
+<div id="hint">PC: Use arrow keys / WASD.  
+Mobile: Drag on screen to move.  
+Auto-fire enabled. Press <b>R</b> to restart after Game Over.</div>
+
+<script>
+let CANVAS_W, CANVAS_H;
+const PLAYER_R = 15;
+const ENEMY_R = 15;
+const BULLET_R = 6;
+
+const PLAYER_BULLET_SPEED = 6.2;
+const ENEMY_BULLET_SPEED = 4.0;
+
+const PLAYER_AUTO_RANGE = 300;
+const PLAYER_AUTO_COOLDOWN = 14;
+
+let playerPos;
+let enemies = [];
+let bullets = [];
+let hideZones = [];
+let gameOver = false;
+let level = 1;
+let score = 0;
+
+let playerAutoTimer = 0;
+
+// --- Touch/Drag Control ---
+let touchStartX = null, touchStartY = null;
+let moveLeft = false, moveRight = false, moveUp = false, moveDown = false;
+
+function distBetween(x1,y1,x2,y2){ return Math.hypot(x1-x2, y1-y2); }
+function pointInAnyHideZone(x,y){
+  for (let z of hideZones) if (x >= z.x && x <= z.x+z.w && y >= z.y && y <= z.y+z.h) return true;
+  return false;
+}
+function isPlayerHidden(){ return pointInAnyHideZone(playerPos.x, playerPos.y); }
+
+class Enemy {
+  constructor(x,y,type='normal'){
+    this.pos = createVector(x,y);
+    this.type = type;
+    this.speed = (type === 'fast') ? random(1.8,2.6) : (type === 'boss' ? 1.2 : 1.4);
+    this.resetShootCooldown();
+    this.lives = (type === 'boss') ? 15 : 1;
+  }
+  resetShootCooldown(){
+    let baseMin = (this.type === 'fast') ? 25 : 45;
+    let baseMax = (this.type === 'fast') ? 45 : 90;
+    let minCD = max(baseMin - level, 5);
+    let maxCD = max(baseMax - level * 1.5, 10);
+    this.shootCooldown = floor(random(minCD, maxCD));
+  }
+  moveTowardsPlayer(){
+    let desired = p5.Vector.sub(playerPos, this.pos).normalize().mult(this.speed);
+    let nextPos = p5.Vector.add(this.pos, desired);
+    if (pointInAnyHideZone(nextPos.x, nextPos.y)) {
+      let sidestep = createVector(-desired.y, desired.x).setMag(this.speed);
+      let testPos1 = p5.Vector.add(this.pos, sidestep);
+      let testPos2 = p5.Vector.sub(this.pos, sidestep);
+      if (!pointInAnyHideZone(testPos1.x, testPos1.y)) nextPos = testPos1;
+      else if (!pointInAnyHideZone(testPos2.x, testPos2.y)) nextPos = testPos2;
+      else return;
+    }
+    this.pos = nextPos;
+    this.pos.x = constrain(this.pos.x, ENEMY_R, CANVAS_W - ENEMY_R);
+    this.pos.y = constrain(this.pos.y, ENEMY_R, CANVAS_H - ENEMY_R);
+    const newDist = distBetween(this.pos.x, this.pos.y, playerPos.x, playerPos.y);
+    if (newDist < PLAYER_R + ENEMY_R && !isPlayerHidden()) {
+      triggerGameOver();
+    }
+  }
+  maybeShoot(){
+    if (isPlayerHidden()) return;
+    const dvec = p5.Vector.sub(playerPos, this.pos);
+    const d = dvec.mag();
+    if (this.type === 'boss') {
+      if (d < 350 && this.shootCooldown <= 0) {
+        let dir = dvec.copy().normalize();
+        for (let angleOffset of [-0.3, -0.15, 0, 0.15, 0.3]) {
+          let angledDir = p5.Vector.fromAngle(dir.heading() + angleOffset).mult(ENEMY_BULLET_SPEED);
+          bullets.push(new Bullet(this.pos.x, this.pos.y, angledDir.x, angledDir.y, 'enemy'));
+        }
+        this.shootCooldown = 30; 
+      }
+    } else {
+      if (d < 220 && this.shootCooldown <= 0) {
+        const dir = dvec.copy().normalize();
+        bullets.push(new Bullet(this.pos.x, this.pos.y, dir.x * ENEMY_BULLET_SPEED, dir.y * ENEMY_BULLET_SPEED, 'enemy'));
+        this.resetShootCooldown();
+      }
+    }
+    if (this.shootCooldown > 0) this.shootCooldown--;
+  }
+  draw(){
+    textAlign(CENTER, CENTER);
+    if (this.type === 'boss') {
+      textSize(ENEMY_R * 4);
+      text("👽", this.pos.x, this.pos.y);
+      fill(255);
+      textSize(16);
+      text(this.lives, this.pos.x, this.pos.y - ENEMY_R * 3);
+    } else {
+      textSize(ENEMY_R * 2);
+      text("👾", this.pos.x, this.pos.y);
+    }
+  }
+}
+
+class Bullet {
+  constructor(x,y,vx,vy, owner='enemy'){
+    this.pos = createVector(x,y);
+    this.vel = createVector(vx,vy);
+    this.owner = owner;
+  }
+  update(){ this.pos.add(this.vel); }
+  offscreen(){
+    return (this.pos.x < -50 || this.pos.x > CANVAS_W + 50 || this.pos.y < -50 || this.pos.y > CANVAS_H + 50);
+  }
+  draw(){
+    noStroke();
+    if (this.owner === 'enemy') fill(240,220,60);
+    else fill(200,220,255);
+    ellipse(this.pos.x, this.pos.y, BULLET_R*2, BULLET_R*2);
+  }
+}
+
+function spawnEnemiesForLevel(){
+  enemies = [];
+  if (level % 5 === 0) {
+    let x, y;
+    do {
+      x = random(ENEMY_R, CANVAS_W - ENEMY_R);
+      y = random(ENEMY_R, CANVAS_H - ENEMY_R);
+    } while (pointInAnyHideZone(x,y));
+    enemies.push(new Enemy(x, y, 'boss'));
+  } else {
+    for (let i=0;i<level+2;i++){
+      let tries = 0, x, y;
+      do {
+        x = random(ENEMY_R, CANVAS_W - ENEMY_R);
+        y = random(ENEMY_R, CANVAS_H - ENEMY_R);
+        tries++;
+      } while ((pointInAnyHideZone(x,y) || distBetween(x,y, playerPos.x, playerPos.y) < 80) && tries < 500);
+      let type = 'normal';
+      if (level >= 3 && random() < 0.35) type = 'fast';
+      enemies.push(new Enemy(x,y,type));
+    }
+  }
+}
+
+function startGame(){
+  hideZones = [
+    { x: 100, y: 100, w: 120, h: 120 },
+    { x: 420, y: 60,  w: 100, h: 100 },
+    { x: 600, y: 230, w: 140, h: 120 },
+    { x: 240, y: 300, w: 120, h: 120 },
+    { x: 150, y: 420, w: 120, h: 100 }
+  ];
+  playerPos = createVector(CANVAS_W/2, CANVAS_H - 80);
+  bullets = [];
+  gameOver = false;
+  level = 1;
+  score = 0;
+  playerAutoTimer = 0;
+  spawnEnemiesForLevel();
+  loop();
+}
+
+function setup(){
+  CANVAS_W = windowWidth;
+  CANVAS_H = windowHeight;
+  createCanvas(CANVAS_W, CANVAS_H);
+  startGame();
+}
+function windowResized(){
+  CANVAS_W = windowWidth;
+  CANVAS_H = windowHeight;
+  resizeCanvas(CANVAS_W, CANVAS_H);
+}
+
+function drawGreenRocket(x, y) {
+  push();
+  translate(x, y);
+  noStroke();
+  fill(0, 255, 100);
+  ellipse(0, -10, 14, 30);
+  fill(0, 200, 80);
+  triangle(-7, -25, 7, -25, 0, -40);
+  fill(0, 255, 100);
+  triangle(-7, 0, -15, 10, -7, 15);
+  triangle(7, 0, 15, 10, 7, 15);
+  fill(10, 150, 60);
+  ellipse(0, -5, 8, 8);
+  pop();
+}
+
+function drawGameEntities(){
+  for (let b of bullets) b.draw();
+  for (let e of enemies) e.draw();
+  drawGreenRocket(playerPos.x, playerPos.y);
+}
+
+function drawHUD(){
+  fill(255);
+  textSize(20);
+  textAlign(LEFT, TOP);
+  text("Level: " + level, 10, 10);
+  textAlign(RIGHT, TOP);
+  text("Score: " + score, width - 10, 10);
+}
+
+function draw(){
+  background(34);
+  for (let z of hideZones) {
+    noStroke();
+    fill(0,180,60,90); rect(z.x, z.y, z.w, z.h);
+    stroke(0,180,60); noFill(); rect(z.x, z.y, z.w, z.h);
+  }
+  if (gameOver) {
+    drawGameEntities();
+    drawHUD();
+    push();
+    fill(0,0,0,180);
+    rect(0,0,width,height);
+    textAlign(CENTER, CENTER);
+    textSize(56); fill(255,80,80); text('GAME OVER', width/2, height/2 - 20);
+    textSize(20); fill(220); text('Press R to restart', width/2, height/2 + 30);
+    pop();
+    noLoop();
+    return;
+  }
+
+  const speed = 3.6;
+  // ✅ Keyboard
+  if (keyIsDown(LEFT_ARROW) || keyIsDown(65)) playerPos.x -= speed;
+  if (keyIsDown(RIGHT_ARROW) || keyIsDown(68)) playerPos.x += speed;
+  if (keyIsDown(UP_ARROW) || keyIsDown(87)) playerPos.y -= speed;
+  if (keyIsDown(DOWN_ARROW) || keyIsDown(83)) playerPos.y += speed;
+  // ✅ Touch/Drag
+  if (moveLeft)  playerPos.x -= speed;
+  if (moveRight) playerPos.x += speed;
+  if (moveUp)    playerPos.y -= speed;
+  if (moveDown)  playerPos.y += speed;
+
+  playerPos.x = constrain(playerPos.x, PLAYER_R, CANVAS_W - PLAYER_R);
+  playerPos.y = constrain(playerPos.y, PLAYER_R, CANVAS_H - PLAYER_R);
+
+  for (let e of enemies) {
+    e.moveTowardsPlayer();
+    e.maybeShoot();
+  }
+
+  if (!isPlayerHidden()) {
+    if (playerAutoTimer <= 0) {
+      let target = null, bestD = Infinity;
+      for (let e of enemies) {
+        if (!pointInAnyHideZone(e.pos.x, e.pos.y)) {
+          const d = distBetween(e.pos.x, e.pos.y, playerPos.x, playerPos.y);
+          if (d < PLAYER_AUTO_RANGE && d < bestD) { bestD = d; target = e; }
+        }
+      }
+      if (target) {
+        const dir = p5.Vector.sub(target.pos, playerPos).normalize();
+        let bulletCount = 1 + Math.floor(level / 2); 
+        let spread = 0.15; 
+        for (let i = 0; i < bulletCount; i++) {
+          let angleOffset = (i - (bulletCount-1)/2) * spread;
+          let angledDir = p5.Vector.fromAngle(dir.heading() + angleOffset).mult(PLAYER_BULLET_SPEED);
+          bullets.push(new Bullet(playerPos.x, playerPos.y, angledDir.x, angledDir.y, 'player'));
+        }
+        playerAutoTimer = PLAYER_AUTO_COOLDOWN;
+      }
+    } else {
+      playerAutoTimer--;
+    }
+  } else {
+    playerAutoTimer = max(playerAutoTimer - 1, 0);
+  }
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.update();
+    if (pointInAnyHideZone(b.pos.x, b.pos.y) && b.owner === 'enemy') {
+      bullets.splice(i, 1);
+      continue;
+    }
+    if (b.owner === 'enemy') {
+      if (!isPlayerHidden()) {
+        const d = distBetween(b.pos.x, b.pos.y, playerPos.x, playerPos.y);
+        if (d < BULLET_R + PLAYER_R) {
+          bullets.splice(i,1);
+          triggerGameOver();
+          continue;
+        }
+      }
+    } else {
+      let hit = false;
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const en = enemies[j];
+        const radius = ENEMY_R * (en.type === 'boss' ? 2 : 1);
+        const d = distBetween(b.pos.x, b.pos.y, en.pos.x, en.pos.y);
+        if (d < BULLET_R + radius) {
+          if (en.type === 'boss') {
+            en.lives--;
+            if (en.lives <= 0) {
+              enemies.splice(j,1);
+              score += 100;
+            }
+          } else {
+            enemies.splice(j,1);
+            score += 10;
+          }
+          bullets.splice(i,1);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) continue;
+    }
+    if (b.offscreen()) {
+      bullets.splice(i,1);
+    }
+  }
+
+  drawGameEntities();
+  drawHUD();
+  if (enemies.length === 0) {
+    level++;
+    spawnEnemiesForLevel();
+  }
+}
+
+function keyPressed(){
+  if ((key === 'r' || key === 'R') && gameOver) {
+    startGame();
+  }
+}
+
+function triggerGameOver(){
+  if (gameOver) return;
+  gameOver = true;
+}
+
+// --- Touch Events for Drag Movement ---
+function touchStarted() {
+  touchStartX = touches[0].x;
+  touchStartY = touches[0].y;
+  return false;
+}
+function touchMoved() {
+  let dx = touches[0].x - touchStartX;
+  let dy = touches[0].y - touchStartY;
+  let threshold = 20; // min movement
+  moveLeft = dx < -threshold;
+  moveRight = dx > threshold;
+  moveUp = dy < -threshold;
+  moveDown = dy > threshold;
+  return false;
+}
+function touchEnded() {
+  moveLeft = moveRight = moveUp = moveDown = false;
+  return false;
+}
+</script>
+</body>
+</html>
